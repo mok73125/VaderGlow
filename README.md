@@ -1,5 +1,7 @@
 # VaderGlow
 
+**▶ [Open the live app](https://mok73125.github.io/VaderGlow/web/)** — no install, works right now.
+
 Control the lighting on a **Flydigi CD2 charging dock** from your browser.
 No install, no driver, no account — open the page, pick the dock, done.
 
