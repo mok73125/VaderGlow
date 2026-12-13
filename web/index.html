@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VaderGlow — dock test bench</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header>
+    <h1>VaderGlow <span class="subtitle">test bench</span></h1>
+    <p class="tagline">Lighting control for the Flydigi CD2 charging dock, in your browser.</p>
+  </header>
+
+  <main>
+    <section class="panel" id="panel-connect">
+      <h2>Connection</h2>
+      <div class="row">
+        <label>Transport
+          <select id="transport">
+            <option value="fake">Fake dock (simulation)</option>
+            <option value="hid">Real dock (WebHID)</option>
+          </select>
+        </label>
+        <label>Report framing
+          <select id="variant">
+            <option value="B">B — bare 5A A5 frame (proven)</option>
+            <option value="A">A — 00 prefix (FlyGlow-style)</option>
+          </select>
+        </label>
+        <button id="connect" class="primary">Connect</button>
+      </div>
+      <p id="conn-state" class="state">Not connected.</p>
+      <dl id="dock-info" hidden>
+        <div><dt>Firmware</dt><dd id="info-firmware">—</dd></div>
+        <div><dt>UID</dt><dd id="info-uid">—</dd></div>
+        <div><dt>Nickname</dt><dd id="info-nickname">—</dd></div>
+        <div><dt>Pad</dt><dd id="info-pad">—</dd></div>
+        <div><dt>Battery</dt><dd id="info-battery">—</dd></div>
+      </dl>
+    </section>
+
+    <section class="panel" id="panel-preview">
+      <h2>Preview</h2>
+      <div id="preview-holder"></div>
+      <div class="row">
+        <button id="play" disabled>Play last</button>
+        <button id="stop" disabled>Stop</button>
+        <span id="preview-state" class="state"></span>
+      </div>
+    </section>
+
+    <section class="panel" id="panel-send">
+      <h2>Send to dock</h2>
+      <div class="row">
+        <button id="send-gamma">Gamma ramp</button>
+        <button id="send-curve">Curve test</button>
+        <button id="send-cycle">Cycle test</button>
+        <button id="send-stress">Stress test</button>
+        <label class="file">.flyglow preset
+          <input type="file" id="import" accept=".flyglow,application/json">
+        </label>
+        <button id="send-config" disabled>Send current config</button>
+      </div>
+      <progress id="progress" max="1" hidden></progress>
+      <p id="send-state" class="state"></p>
+    </section>
+
+    <section class="panel" id="panel-live">
+      <h2>Live state</h2>
+      <div class="row">
+        <button id="read-config" disabled>Read config now</button>
+        <span class="hint">Polls cmd 20 while connected; pauses during uploads.</span>
+      </div>
+      <p id="live-state" class="state">Not connected.</p>
+      <p id="live-detail" class="hint"></p>
+    </section>
+
+    <section class="panel" id="panel-manual">
+      <h2>Manual frame</h2>
+      <div class="row">
+        <label>Cmd
+          <input id="manual-cmd" type="text" inputmode="numeric" value="1" size="6">
+        </label>
+        <label class="grow">Payload (hex)
+          <input id="manual-payload" type="text" placeholder="empty" spellcheck="false">
+        </label>
+        <label class="check"><input id="manual-wait" type="checkbox"> wait for reply</label>
+        <button id="manual-send">Send</button>
+      </div>
+      <p class="hint">Commands 22 / 23 are experimental — defined upstream, never used by any shipping app.</p>
+    </section>
+
+    <section class="panel" id="panel-monitor">
+      <h2>Hex monitor</h2>
+      <div class="row">
+        <button id="copy-last">Copy last TX hex</button>
+        <button id="clear-log">Clear</button>
+        <span class="hint">Click any line to copy its hex.</span>
+      </div>
+      <pre id="log" aria-live="polite"></pre>
+    </section>
+  </main>
+
+  <footer>
+    <p>Inspired by <a href="https://github.com/PsinaDev/FlyGlow">FlyGlow</a> by PsinaDev (MIT).
+    Independent web rewrite — not affiliated with Flydigi. Protocol knowledge from
+    <a href="https://github.com/mkaliaha/openflydigi">OpenFlydigi</a> (CC0).</p>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

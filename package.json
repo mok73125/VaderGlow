@@ -1,0 +1,10 @@
+{
+  "name": "vaderglow",
+  "version": "0.0.1",
+  "description": "VaderGlow — browser-based lighting editor for the Flydigi CD2 charging dock",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
