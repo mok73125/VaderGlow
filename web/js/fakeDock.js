@@ -69,6 +69,12 @@ export class FakeDock {
     this.ledBlob = new Uint8Array(0);
     this.packs = [];
     this.advertisedPacks = null;
+    // Live single-frame writes (cmds 22/23) are display-only: they reassemble
+    // into their own buffer and never touch ledBlob/led, because the real dock
+    // does not store a frame written through the RGB path.
+    this.rgbBlob = new Uint8Array(0);
+    this.rgbPacks = [];
+    this.rgbAdvertisedPacks = null;
   }
 
   // -- transport -----------------------------------------------------------
@@ -108,6 +114,8 @@ export class FakeDock {
       [CMD.READ_LED]: () => this._readLed(),
       [CMD.WRITE_LED_START]: () => this._writeStart(payload),
       [CMD.WRITE_LED_PACK]: () => this._writePack(payload),
+      [CMD.WRITE_RGB_START]: () => this._rgbStart(payload),
+      [CMD.WRITE_RGB_PACK]: () => this._rgbPack(payload),
     };
     if (handlers[cmd]) return handlers[cmd]();
     if (cmd in this.settings) return this._switch(cmd, payload);
@@ -214,6 +222,35 @@ export class FakeDock {
     return FakeDock.reply(CMD.WRITE_LED_PACK, Uint8Array.from([0x00]));
   }
 
+  _rgbStart(payload) {
+    // Cmd 22's payload is `[startIndex hi, startIndex lo, packs hi, packs lo]`
+    // with no `0A` literal and startIndex always 0 — so, unlike cmd 97, there
+    // is nothing to reject here; the pack count sits at [2..3].
+    this.rgbAdvertisedPacks = (payload[2] << 8) | payload[3];
+    this.rgbPacks = [];
+    return FakeDock.reply(CMD.WRITE_RGB_START, Uint8Array.from([0x00]));
+  }
+
+  _rgbPack(payload) {
+    const index = (payload[2] << 8) | payload[3];
+    const size = payload[4];
+    this.rgbPacks.push([index, payload.slice(5, 5 + size)]);
+    if (this.rgbAdvertisedPacks != null && this.rgbPacks.length === this.rgbAdvertisedPacks) {
+      this._rgbCommit();
+    }
+    return FakeDock.reply(CMD.WRITE_RGB_PACK, Uint8Array.from([0x00]));
+  }
+
+  _rgbCommit() {
+    const sorted = this.rgbPacks.slice().sort((a, b) => a[0] - b[0]);
+    const total = sorted.reduce((n, [, p]) => n + p.length, 0);
+    const blob = new Uint8Array(total);
+    let o = 0;
+    for (const [, p] of sorted) { blob.set(p, o); o += p.length; }
+    this.rgbBlob = blob;
+    this.rgbAdvertisedPacks = null;
+  }
+
   _commit() {
     const sorted = this.packs.slice().sort((a, b) => a[0] - b[0]);
     const total = sorted.reduce((n, [, p]) => n + p.length, 0);
@@ -255,5 +292,17 @@ export class FakeDock {
       out.push(frame);
     }
     return out;
+  }
+
+  /** The live single frame, reassembled from cmds 22/23 — or empty. */
+  get liveFrame() {
+    if (!this.rgbBlob.length) return null;
+    const brightness = this.rgbBlob[1];
+    const colours = [];
+    for (let i = 0; i < 162; i++) {
+      const o = 2 + i * 3;
+      colours.push([this.rgbBlob[o], this.rgbBlob[o + 1], this.rgbBlob[o + 2]]);
+    }
+    return { brightness, colours };
   }
 }

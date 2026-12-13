@@ -44,11 +44,11 @@ test('a uid read comes back as the dock hex', async () => {
 
 test('a command nobody answers times out and leaves no waiter behind', async () => {
   const link = await fakeLink();
-  // cmd 22 is the dead-code single-frame write: the fake records it as
-  // unanswered and stays silent, exactly like the real dock.
+  // Cmd 200 isn't in the protocol or the fake's dispatch table — it stays silent.
+  const cmd = 200;
   await assert.rejects(
-    link.send(CMD.WRITE_RGB_START, Uint8Array.from([1, 2, 3]), { timeout: 40 }),
-    (err) => err.timeout === true && err.cmd === CMD.WRITE_RGB_START,
+    link.send(cmd, Uint8Array.from([1, 2, 3]), { timeout: 40 }),
+    (err) => err.timeout === true && err.cmd === cmd,
   );
   assert.equal(link._waiters.length, 0, 'the timed-out waiter must be cleaned up');
 });
@@ -127,7 +127,7 @@ test('concurrent sends are serialized: the second write waits for the first repl
 
 test('a failed task does not jam the chain — later sends still run', async () => {
   const link = await fakeLink();
-  const failing = link.send(CMD.WRITE_RGB_START, Uint8Array.from([1]), { timeout: 30 });
+  const failing = link.send(200, Uint8Array.from([1]), { timeout: 30 });
   // Queue a healthy send behind the failing one before it even times out.
   const healthy = link.send(CMD.HEARTBEAT, null, { note: 'after failure' });
   await assert.rejects(failing, (err) => err.timeout === true);

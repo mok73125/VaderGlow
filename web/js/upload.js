@@ -1,8 +1,9 @@
 /**
- * VaderGlow — the upload sequence, ported from FlyGlow's HidDock worker
- * (MIT, PsinaDev) and verified against OpenFlydigi's charger.py tests.
+ * VaderGlow — the blob-write sequences: the full-config upload (cmds
+ * 97/98) and the live single frame (cmds 22/23).
  *
- * The wire ritual, in order:
+ * The config-upload ritual, ported from FlyGlow's HidDock worker (MIT,
+ * PsinaDev) and verified against OpenFlydigi's charger.py tests:
  *
  *   1. cmd 97 "start" — payload `0A 00 00 <packs hi> <packs lo>` in a
  *      32-byte report, 1000 ms for its ack. The `0A` is the literal
@@ -11,6 +12,11 @@
  *      <size> <≤50 B>` in 64-byte reports, back-to-back. Each pack gets
  *      three 600 ms attempts, then the upload aborts with the packet
  *      number so the user knows to send it again.
+ *
+ * The live-frame ritual (cmds 22/23, from the SDK's `WriteRgbConfig`) is
+ * the same shape with two differences: the start payload has no `0A`
+ * literal and goes out unpadded, and the frame is display-only — the dock
+ * never stores it, so a config upload still plays afterwards.
  *
  * `total` is the pack *count*, not the blob length — a 200-frame animation
  * is ~97 KB and would not fit a 16-bit byte count. We advertise
@@ -25,7 +31,10 @@
  * meanwhile.
  */
 
-import { CMD, LED_COUNT, MAX_FRAMES, blobPacks, serialiseBlob } from './protocol.js';
+import {
+  CMD, LED_COUNT, MAX_FRAMES, blobPacks, packPayload,
+  rgbStartPayload, serialiseBlob,
+} from './protocol.js';
 
 export const PACK_BYTES = 50;        // the dock's own chunk size
 export const START_TIMEOUT_MS = 1000; // cmd 97 ack budget
@@ -113,14 +122,7 @@ export async function uploadBlob(link, blob, opts = {}) {
 
   // -- packs -------------------------------------------------------------------
   for (let i = 0; i < total; i++) {
-    const chunk = packs[i];
-    const payload = new Uint8Array(5 + chunk.length);
-    payload[0] = (total >> 8) & 0xff;
-    payload[1] = total & 0xff;
-    payload[2] = (i >> 8) & 0xff;
-    payload[3] = i & 0xff;
-    payload[4] = chunk.length;
-    payload.set(chunk, 5);
+    const payload = packPayload(total, i, packs[i]);
 
     let acked = false;
     for (let attempt = 0; attempt < packAttempts && !acked; attempt++) {
@@ -137,6 +139,77 @@ export async function uploadBlob(link, blob, opts = {}) {
       throw new Error(
         `The dock stopped responding at packet ${i + 1} of ${total}. ` +
         `Send the animation again.`);
+    }
+    if (onProgress && (i % 8 === 0 || i === total - 1)) onProgress((i + 1) / total);
+  }
+}
+
+/**
+ * Write one live frame to the dock — cmds 22/23 (`WriteRgbConfig`), the
+ * editor's live-preview path. Same pack ritual as uploadBlob with the
+ * SDK's two twists: the start carries no `0A` literal and goes out
+ * unpadded, and the frame is display-only — the dock never stores it, so
+ * whatever config is loaded keeps playing once the frame stops refreshing.
+ *
+ * @param {import('./hid.js').DockLink} link connected transport
+ * @param {Uint8Array} blob output of singleFrameBlob
+ * @param {object} opts same overrides as uploadBlob
+ * @throws Error with the user-facing message on refusal or stall
+ */
+export async function writeRgbFrame(link, blob, opts = {}) {
+  const {
+    onProgress,
+    startTimeout = START_TIMEOUT_MS,
+    packTimeout = PACK_TIMEOUT_MS,
+    packAttempts = PACK_ATTEMPTS,
+  } = opts;
+
+  if (!(blob instanceof Uint8Array) || blob.length < 5) {
+    throw new Error('Nothing to write — the frame is missing its header.');
+  }
+  if (blob[0] !== 0) {
+    throw new Error(
+      `A live frame blob starts with 0x${blob[0].toString(16)}; the format hardcodes 0 there.`);
+  }
+  const ledCount = (blob.length - 2) / 3;
+  if (!Number.isInteger(ledCount) || ledCount < 1 || ledCount > LED_COUNT) {
+    throw new Error(
+      `A live frame holds ${blob.length - 2} data bytes; ` +
+      `RGB triples for 1–${LED_COUNT} LEDs only.`);
+  }
+
+  const packs = blobPacks(blob, PACK_BYTES);
+  const total = packs.length;
+
+  // -- start: unpadded, and without the 0A the config upload opens with ------
+  try {
+    await link.send(CMD.WRITE_RGB_START, rgbStartPayload(total), {
+      timeout: startTimeout, note: 'rgb start',
+    });
+  } catch (err) {
+    if (err && err.timeout) throw new Error('The dock did not accept the frame.');
+    throw err;
+  }
+
+  // -- packs -------------------------------------------------------------------
+  for (let i = 0; i < total; i++) {
+    const payload = packPayload(total, i, packs[i]);
+
+    let acked = false;
+    for (let attempt = 0; attempt < packAttempts && !acked; attempt++) {
+      try {
+        await link.send(CMD.WRITE_RGB_PACK, payload, {
+          size: 64, timeout: packTimeout, note: `pack ${i + 1}/${total}`,
+        });
+        acked = true;
+      } catch (err) {
+        if (!(err && err.timeout)) throw err;
+      }
+    }
+    if (!acked) {
+      throw new Error(
+        `The dock stopped responding at packet ${i + 1} of ${total}. ` +
+        `Send the frame again.`);
     }
     if (onProgress && (i % 8 === 0 || i === total - 1)) onProgress((i + 1) / total);
   }

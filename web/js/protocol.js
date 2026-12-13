@@ -296,3 +296,72 @@ export function blobPacks(blob, packBytes = 50) {
   if (packs.length === 0) packs.push(new Uint8Array(0));
   return packs;
 }
+
+// ---- single-frame (live) writes, cmds 22/23 ---------------------------------
+//
+// The live-preview path Space Station's editor uses while you paint: one
+// frame, written straight to the display, never stored. `WriteRgbConfig`
+// (ChargerSdk) sends cmd 22 "start" then cmd 23 packs — the same pack shape
+// as the 97/98 config upload, minus the config header. Verified against the
+// SDK byte for byte; see README's protocol notes.
+
+/**
+ * Serialise one live frame the way `ConfigParser.ParseFrameLedColorToArray`
+ * does: a hardcoded 0, the brightness byte, then RGB triples. For the dock's
+ * 162 LEDs that is 488 bytes — 10 packs of 50.
+ *
+ * @param {number} brightness 0–255 (masked; the SDK casts to byte too)
+ * @param {Array<[number,number,number]>} colors exactly LED_COUNT triples
+ * @returns {Uint8Array} the frame blob
+ */
+export function singleFrameBlob(brightness, colors) {
+  if (!Array.isArray(colors) || colors.length !== LED_COUNT) {
+    throw new Error(
+      `A live frame needs ${LED_COUNT} colours, got ${Array.isArray(colors) ? colors.length : 0}.`);
+  }
+  const out = new Uint8Array(2 + LED_COUNT * 3);
+  out[0] = 0; // ParseFrameLedColorToArray's hardcoded lead byte
+  out[1] = (brightness | 0) & 0xff;
+  let o = 2;
+  for (const c of colors) {
+    out[o++] = c[0] & 0xff;
+    out[o++] = c[1] & 0xff;
+    out[o++] = c[2] & 0xff;
+  }
+  return out;
+}
+
+/**
+ * Cmd 22 "start" payload: `[startIndex hi, startIndex lo, packs hi, packs lo]`
+ * — four bytes, and unlike cmd 97's there is no `0A` literal at the front
+ * (`CreateSimpleCommand(true, null)`, startIndex hardcoded to 0).
+ *
+ * @param {number} total pack count
+ * @returns {Uint8Array}
+ */
+export function rgbStartPayload(total) {
+  return Uint8Array.from([
+    0x00, 0x00,
+    (total >> 8) & 0xff, total & 0xff,
+  ]);
+}
+
+/**
+ * One upload pack's payload — the shape cmds 98 and 23 share:
+ * `[total hi, total lo, index hi, index lo, size, chunk bytes]`.
+ *
+ * @param {number} total pack count
+ * @param {number} index this pack's index
+ * @param {Uint8Array} chunk the ≤50 data bytes
+ * @returns {Uint8Array}
+ */
+export function packPayload(total, index, chunk) {
+  const payload = new Uint8Array(5 + chunk.length);
+  payload[0] = (total >> 8) & 0xff;
+  payload[1] = total & 0xff;
+  payload[2] = (index >> 8) & 0xff;
+  payload[3] = index & 0xff;
+  payload[4] = chunk.length;
+  payload.set(chunk, 5);
+  return payload;
+}
