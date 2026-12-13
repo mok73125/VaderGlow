@@ -41,8 +41,8 @@ export const CMD = {
   LED_SYNC: 18,
   CLOSE_WITH_SYSTEM: 19,
   READ_LED: 20,
-  WRITE_RGB_START: 22,   // defined upstream but unused dead code — bench-only
-  WRITE_RGB_PACK: 23,    // ditto
+  WRITE_RGB_START: 22,   // single-frame RGB write; wired in Space Station but no UI sends it —
+  WRITE_RGB_PACK: 23,    // deferred to the editor phase as a live-preview experiment (see README)
   WRITE_NICKNAME: 24,
   SHOW_ANIMATION: 25,   // charging-animation toggle; verified a real trigger on a Vader 5 Pro dock (see README)
   WRITE_LED_START: 97,   // 0x61

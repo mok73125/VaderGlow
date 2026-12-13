@@ -114,11 +114,17 @@ Settled on a CD2 (firmware 0.0.3.9):
   app this belongs in the settings panel as a "show charging animation while
   docked" preference that overrides uploaded scenes during charging.
 
-Only an optional experiment remains:
+One optional experiment remains, deferred to the editor phase:
 
-- **Experimental cmds 22 / 23** — single-frame write via the Manual frame
-  box. Defined upstream but never used by any shipping app, and never on the
-  default path.
+- **Experimental cmds 22 / 23** — single-frame RGB write. In Space Station the
+  host path is wired end to end (`IPC 24577 → UpdateFrame → WriteRgbConfig`)
+  but no UI control ever sends it, so no shipping app has exercised it on a
+  dock, and the fake dock does not implement it. It would enable an *instant*
+  live-preview mode (push one frame with no bulk-upload latency). Low risk —
+  write commands the dock can only ACK or ignore — so it folds into the Phase 2
+  editor work, where a single-frame preview would actually be used, rather than
+  being probed in isolation now. The verified 97 / 98 bulk path already covers
+  everything if the firmware turns out not to honor it.
 
 ## Running the tests
 
