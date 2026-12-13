@@ -136,9 +136,17 @@ button.primary:hover:not(:disabled) { background: #1d4fd8; }
   margin: 12px 0 0;
 }
 
-#dock-info div { display: flex; gap: 8px; }
-#dock-info dt { color: var(--muted); }
-#dock-info dd { margin: 0; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+#dock-info div { display: flex; gap: 8px; min-width: 0; }
+#dock-info dt { color: var(--muted); flex: none; }
+#dock-info dd {
+  margin: 0;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 13px;
+  min-width: 0;
+  /* long values (the 32-char UID) wrap inside the column instead of
+     spilling over the neighbouring cell */
+  overflow-wrap: anywhere;
+}
 
 #preview-holder svg {
   display: block;
