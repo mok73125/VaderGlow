@@ -9,12 +9,12 @@
 
 import { DockLink, toHex, parseHex } from './hid.js';
 import {
-  CMD, LED_COUNT, buildPacket,
+  CMD, LED_COUNT, buildPacket, singleFrameBlob,
   parseHeartbeat, parseUid, parseNickname, parseStatus, parseLedConfig,
 } from './protocol.js';
 import { createPreview } from './preview.js';
 import { REFERENCE_PATTERNS, patternConfig, presetToConfig } from './effects.js';
-import { configToBlob, uploadBlob } from './upload.js';
+import { configToBlob, uploadBlob, writeRgbFrame } from './upload.js';
 import { LiveState } from './liveState.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,7 +26,7 @@ const els = {
   pad: $('info-pad'), battery: $('info-battery'),
   play: $('play'), stop: $('stop'), previewState: $('preview-state'),
   sendGamma: $('send-gamma'), sendCurve: $('send-curve'), sendCycle: $('send-cycle'),
-  sendStress: $('send-stress'),
+  sendStress: $('send-stress'), sendLive: $('send-live'),
   importFile: $('import'), sendConfig: $('send-config'),
   progress: $('progress'), sendState: $('send-state'),
   manualCmd: $('manual-cmd'), manualPayload: $('manual-payload'),
@@ -380,6 +380,61 @@ els.readConfig.addEventListener('click', async () => {
   } finally {
     els.readConfig.disabled = false;
     renderLive();
+  }
+});
+
+// ---- live frame probe (cmds 22/23) ------------------------------------------------
+
+/**
+ * A diagnostic single frame: a red→green→blue sweep across all 162 LEDs.
+ * The gradient makes both failure modes visible at a glance — shuffled packs
+ * would show colour jumps mid-sweep, and a wrong LED count would clip it.
+ * Brightness 200/255 keeps it clearly lit without being harsh.
+ */
+function liveProbeBlob() {
+  const colors = [];
+  for (let i = 0; i < LED_COUNT; i++) {
+    const t = i / (LED_COUNT - 1);
+    let r = 0, g = 0, b = 0;
+    if (t < 0.5) {
+      const u = t * 2;           // 0..1 across the first half
+      r = Math.round(255 * (1 - u));
+      g = Math.round(255 * u);
+    } else {
+      const u = (t - 0.5) * 2;   // 0..1 across the second half
+      g = Math.round(255 * (1 - u));
+      b = Math.round(255 * u);
+    }
+    colors.push([r, g, b]);
+  }
+  return singleFrameBlob(200, colors);
+}
+
+els.sendLive.addEventListener('click', async () => {
+  if (!link) {
+    setSendState('Connect first.', 'err');
+    return;
+  }
+  stopHeartbeat(); // the ritual is a strict sequence; nothing interleaves
+  stopPolling();
+  els.readConfig.disabled = true;
+  els.sendLive.disabled = true;
+  els.progress.hidden = false;
+  els.progress.value = 0;
+  setSendState('Sending live frame (cmds 22/23)…');
+  try {
+    await writeRgbFrame(link, liveProbeBlob(), {
+      onProgress: (fraction) => { els.progress.value = fraction; },
+    });
+    setSendState('Live frame sent — display-only; the stored config keeps playing.', 'ok');
+  } catch (err) {
+    setSendState(err.message, 'err');
+  } finally {
+    els.progress.hidden = true;
+    els.sendLive.disabled = false;
+    els.readConfig.disabled = !link;
+    startHeartbeat();
+    startPolling();
   }
 });
 
