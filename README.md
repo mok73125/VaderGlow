@@ -102,6 +102,17 @@ Settled on a CD2 (firmware 0.0.3.9):
 - **Gamma ramp** — the dock's output matches FlyGlow's on the same hardware.
   The dock's LEDs run slightly cool/blue; that is a property of the LED
   hardware, not of the gamma bake.
+- **Cmd 25 — charging animation ("power display")** — `cd2_show_animation_when_charging`
+  is a persistent enable-byte setting, verified on a real Vader 5 Pro dock:
+  writes are ACKed (`5A A5 19 03 00 1C`) and read back from the heartbeat at
+  `data[17]` (frame index 21). It is a genuine trigger, not inert storage —
+  with the setting **off**, a docked, charging pad loops the uploaded light
+  show; with it **on**, the docking (charging) event instead plays Flydigi's
+  built-in charging animation, a blue→purple battery-level gradient on the
+  triangle matrix, *replacing* the uploaded show. The trigger is the charging
+  event, so undock → redock is needed after toggling. Fully reversible. In the
+  app this belongs in the settings panel as a "show charging animation while
+  docked" preference that overrides uploaded scenes during charging.
 
 Only an optional experiment remains:
 

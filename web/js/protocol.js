@@ -44,7 +44,7 @@ export const CMD = {
   WRITE_RGB_START: 22,   // defined upstream but unused dead code — bench-only
   WRITE_RGB_PACK: 23,    // ditto
   WRITE_NICKNAME: 24,
-  SHOW_ANIMATION: 25,
+  SHOW_ANIMATION: 25,   // charging-animation toggle; verified a real trigger on a Vader 5 Pro dock (see README)
   WRITE_LED_START: 97,   // 0x61
   WRITE_LED_PACK: 98,    // 0x62
   REPORT_STATUS: 239,    // unsolicited, ~1x/second
